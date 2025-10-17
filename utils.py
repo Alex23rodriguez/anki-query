@@ -1,3 +1,5 @@
+import html
+import re
 import sqlite3
 from functools import lru_cache
 from pathlib import Path
@@ -16,6 +18,11 @@ def connect_to_anki():
     # open the database (read-only mode recommended for safety)
     _conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
     return _conn
+
+
+def close_connection():
+    global _conn
+    _conn.close()
 
 
 _conn = connect_to_anki()
@@ -46,13 +53,26 @@ def get_fields_from_id(notetype_id: int):
 
 
 def deck_to_dicts(deck):
-    deck_notes = {}
+    deck_notes = []
 
     for row in deck.iter_rows(named=True):
         field_names = get_fields_from_id(row["mid"])
         fields = row["flds"].split("\x1f")
-        note = {a: b for a, b in zip(field_names, fields)}
 
-        deck_notes[row["id"]] = note
+        note = {a: b for a, b in zip(field_names, fields)}
+        note["_id"] = row["id"]
+
+        deck_notes.append(note)
 
     return deck_notes
+
+
+def is_clean(text: str):
+    return all(letter.lower() in " -abcdefghijklmnopqrstuvwxyz" for letter in text)
+
+
+def clean_html_regex(raw_text):
+    text = re.sub(r"<[^>]+>", "", raw_text)  # remove tags
+    text = html.unescape(text)  # decode HTML entities
+    text = text.replace("\n", " ").replace("\xa0", " ").replace("(?)", "")
+    return text.strip()
