@@ -1,29 +1,30 @@
-
 import sqlite3
-from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
-from pprint import pprint
 
 import polars as pl
-from polars import col, lit
+from polars import col
 
 
 def connect_to_anki():
-    global conn
     p = (
-        Path(r"~/Library/Application Support/Anki2/User 1")
+        Path(r"~/Library/Application Support/Anki2/User 1").expanduser()
         / "collection.anki2"
     )
-    assert p.exists()
+    assert p.exists(), "Database not found"
 
     # open the database (read-only mode recommended for safety)
-    conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
-    return conn
+    _conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    return _conn
+
+
+_conn = connect_to_anki()
 
 
 def query_anki(q):
-    return pl.read_database(q, conn)
+    global _conn
+    return pl.read_database(q, _conn)
+
 
 @lru_cache
 def get_fields_from_name(model_name: str):
@@ -34,11 +35,15 @@ def get_fields_from_name(model_name: str):
 
     return get_fields_from_id(notetype_id)
 
+
 @lru_cache
 def get_fields_from_id(notetype_id: int):
-    field_df = query_anki(f"SELECT name FROM fields WHERE ntid = {notetype_id} ORDER BY ord")
+    field_df = query_anki(
+        f"SELECT name FROM fields WHERE ntid = {notetype_id} ORDER BY ord"
+    )
 
     return list(field_df["name"])
+
 
 def deck_to_dicts(deck):
     deck_notes = {}
@@ -51,4 +56,3 @@ def deck_to_dicts(deck):
         deck_notes[row["id"]] = note
 
     return deck_notes
-
